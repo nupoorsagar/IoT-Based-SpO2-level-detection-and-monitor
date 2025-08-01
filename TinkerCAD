@@ -1,0 +1,81 @@
+#include <Wire.h>  
+#include <WiFi.h>  
+#include <WebServer.h> 
+#include <LiquidCrystal_I2C.h>  
+#include "MAX30100_PulseOximeter.h" 
+#define REPORTING_PERIOD_MS 1000 
+#define BUZZER_PIN 18 
+#define SPO2_THRESHOLD 90 
+char ssid[] = "Nupoor_wifi";  
+char password[] = "szcq9658"; 
+WebServerserver(80);  
+PulseOximeter pox; 
+LiquidCrystal_I2C lcd(0x27, 16, 2); // Adjust address if needed 
+uint32_t tsLastReport = 0;  
+int spo2 = 0; 
+void handleRoot() { 
+String html = "<html><head>"; 
+html += "<meta http-equiv='refresh' content='2'>"; 
+html += "<style>body { font-family: Arial; text-align: center; background: #f0f0f0; }";  html += "h1 { color: #2C3E50; } p { font-size: 20px; } b { color: #E74C3C; }</style>";  html += "</head><body>"; 
+html += "<h1>SpO2 Monitor</h1>"; 
+html += "<p>Current SpO2: <b>" + String(spo2) + "%</b></p>";  
+if (spo2 < SPO2_THRESHOLD) { 
+html += "<p style='color: red;'>Warning: Low SpO2! Buzzer ON</p>"; } else { 
+html += "<p style='color: green;'>SpO2 Normal</p>"; 
+} 
+html += "</body></html>";  
+server.send(200, "text/html", html); 
+} 
+void setup() {
+Serial.begin(115200);  
+pinMode(BUZZER_PIN, OUTPUT); 
+digitalWrite(BUZZER_PIN, LOW); 
+// LCD setup  
+lcd.begin();  
+lcd.backlight();  
+lcd.setCursor(0, 0); 
+lcd.print("Initializing..."); 
+
+// WiFi setup  
+WiFi.begin(ssid, password); 
+Serial.print("Connecting to WiFi"); 
+while (WiFi.status() != WL_CONNECTED) {  
+delay(500); 
+Serial.print("."); 
+} 
+Serial.println("\nWiFi Connected!");  
+Serial.println("IP: " + WiFi.localIP().toString()); 
+// Start server 
+server.on("/", handleRoot);  
+server.begin(); 
+// MAX30100 setup  
+if (!pox.begin()) { 
+Serial.println("MAX30100 INIT FAILED");  
+lcd.setCursor(0, 1); 
+lcd.print("Sensor Failed!"); 
+} else { 
+Serial.println("MAX30100 Ready");  
+lcd.setCursor(0, 1); 
+lcd.print("Sensor Ready"); 
+} 
+} 
+void loop() {  
+server.handleClient();  
+pox.update(); 
+// Report every second 
+if (millis() - tsLastReport > REPORTING_PERIOD_MS) {  tsLastReport = millis(); 
+spo2 = pox.getSpO2(); 
+Serial.println("SpO2: " + String(spo2) + "%"); 
+// LCD Display  
+lcd.clear();  
+lcd.setCursor(0, 0); 
+lcd.print("SpO2: " + String(spo2) + "%");
+
+// Buzzer control 
+if (spo2 < SPO2_THRESHOLD) { lcd.setCursor(0, 1);  
+lcd.print("ALERT! Low SpO2");  digitalWrite(BUZZER_PIN, HIGH); } else { 
+lcd.setCursor(0, 1);  
+lcd.print("Status: Normal ");  
+digitalWrite(BUZZER_PIN, LOW); } 
+} 
+}
